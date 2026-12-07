@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CBIR · Recherche par forme</title>
+    <meta name="color-scheme" content="dark light">
+
+    <!-- Applique le thème avant le premier rendu (évite le flash) -->
+    <script>
+        (function () {
+            var theme = "dark";
+            try {
+                var saved = localStorage.getItem("cbir-theme");
+                if (saved === "light" || saved === "dark") {
+                    theme = saved;
+                } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+                    theme = "light";
+                }
+            } catch (e) {
+                if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+                    theme = "light";
+                }
+            }
+            document.documentElement.setAttribute("data-theme", theme);
+        })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="/static/style.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script defer src="/static/app.js"></script>
+</head>
+<body>
+    <!-- Sprite d'icônes SVG (inline, aucune police d'icônes) -->
+    <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
+        <defs>
+            <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+            <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+            <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+            <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+            <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+            <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+            <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+            <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></symbol>
+            <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></symbol>
+            <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+            <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+            <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+            <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol>
+            <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+            <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/></symbol>
+            <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+            <symbol id="i-sort" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+            <symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+            <symbol id="i-circle-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+            <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+            <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7l10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></symbol>
+            <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 7 13.5 15.5 8.5 10.5 2 17M16 7h6v6"/></symbol>
+            <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></symbol>
+            <symbol id="i-server-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01M3 3l18 18"/></symbol>
+        </defs>
+    </svg>
+
+    <a class="skip-link" href="#main">Aller au contenu</a>
+
+    <div class="app">
+        <!-- ================= EN-TÊTE ================= -->
+        <header class="header">
+            <div class="header-inner">
+                <div class="brand">
+                    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                        <defs>
+                            <linearGradient id="logo-grad" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#6366f1"/>
+                                <stop offset="1" stop-color="#8b5cf6"/>
+                            </linearGradient>
+                        </defs>
+                        <rect width="32" height="32" rx="9" fill="url(#logo-grad)"/>
+                        <path d="M9 21c0-6 3-11 7-11s7 5 7 11" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+                        <circle cx="16" cy="21" r="2.4" fill="#fff"/>
+                        <path d="M16 18.6V13" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+                    </svg>
+                    <span class="brand-name">CBIR <span class="brand-sep">·</span> <span class="brand-sub">Recherche par forme</span></span>
+                </div>
+
+                <nav class="tabs" role="tablist" aria-label="Onglets principaux">
+                    <button class="tab-btn active" role="tab" id="tab-search" type="button" aria-selected="true" aria-controls="panel-search" data-tab="search">
+                        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Recherche</span>
+                    </button>
+                    <button class="tab-btn" role="tab" id="tab-compare" type="button" aria-selected="false" aria-controls="panel-compare" data-tab="compare" tabindex="-1">
+                        <svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg><span>Comparaison</span>
+                    </button>
+                    <button class="tab-btn" role="tab" id="tab-base" type="button" aria-selected="false" aria-controls="panel-base" data-tab="base" tabindex="-1">
+                        <svg class="icon" aria-hidden="true"><use href="#i-database"/></svg><span>Base d'images</span>
+                    </button>
+                </nav>
+
+                <button class="icon-btn" id="theme-toggle" type="button" aria-label="Basculer entre le thème clair et le thème sombre" title="Changer de thème">
+                    <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+                    <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="main" id="main" tabindex="-1">
+            <noscript><p class="banner banner-warning">JavaScript est requis pour utiliser cette application.</p></noscript>
+
+            <!-- ================= ONGLET RECHERCHE ================= -->
+            <section class="tab-panel active" id="panel-search" role="tabpanel" aria-labelledby="tab-search">
+                <div class="search-layout">
+                    <!-- Barre latérale -->
+                    <aside class="sidebar" aria-label="Paramètres de recherche">
+                        <!-- a) Requête -->
+                        <section class="side-section" aria-labelledby="h-query">
+                            <h2 class="side-title" id="h-query">Requête</h2>
+                            <div class="seg seg-full" role="radiogroup" aria-label="Source de la requête" id="source-seg">
+                                <label class="seg-item">
+                                    <input type="radio" name="query-source" value="database" checked>
+                                    <span><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg>Image de la base</span>
+                                </label>
+                                <label class="seg-item">
+                                    <input type="radio" name="query-source" value="upload">
+                                    <span><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Téléverser</span>
+                                </label>
+                            </div>
+
+                            <!-- Image de la base -->
+                            <div id="db-picker" class="picker-block">
+                                <div class="selected-card" id="selected-card">
+                                    <div class="thumb thumb-72" id="sel-thumb-wrap">
+                                        <img id="sel-thumb" alt="" hidden>
+                                        <svg class="icon thumb-placeholder" id="sel-placeholder" aria-hidden="true"><use href="#i-image"/></svg>
+                                    </div>
+                                    <div class="selected-info">
+                                        <p class="file-name" id="sel-name">Aucune image</p>
+                                        <span class="chip" id="sel-class" hidden></span>
+                                    </div>
+                                </div>
+                                <button class="btn btn-secondary btn-block" id="open-picker" type="button" aria-haspopup="dialog">
+                                    <svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>
+                                    <span id="open-picker-label">Choisir une image</span>
+                                </button>
+                            </div>
+
+                            <!-- Téléversement -->
+                            <div id="upload-picker" class="picker-block" hidden>
+                                <div class="drop-zone" id="drop-zone" role="button" tabindex="0" aria-label="Zone de dépôt : glissez une image ou appuyez sur Entrée pour choisir un fichier">
+                                    <input type="file" id="file-input" accept="image/*" hidden>
+                                    <svg class="icon icon-lg" aria-hidden="true"><use href="#i-upload"/></svg>
+                                    <p class="drop-title">Glissez-déposez une image</p>
+                                    <p class="drop-sub">ou <span class="link-like">parcourez vos fichiers</span></p>
+                                    <p class="drop-hint">Images uniquement, 8 Mo maximum</p>
+                                </div>
+                                <div class="upload-card" id="upload-card" hidden>
+                                    <div class="thumb thumb-72"><img id="upload-thumb" alt="Aperçu de l'image téléversée"></div>
+                                    <div class="selected-info">
+                                        <p class="file-name" id="upload-name"></p>
+                                        <p class="muted small" id="upload-size"></p>
+                                        <span class="chip" id="upload-class" hidden></span>
+                                    </div>
+                                    <button class="icon-btn" id="upload-remove" type="button" aria-label="Retirer l'image téléversée" title="Retirer">
+                                        <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>
+                                    </button>
+                                </div>
+                                <div class="field" id="upload-class-field" hidden>
+                                    <label class="field-label" for="upload-class-select">Classe réelle (facultative)</label>
+                                    <select id="upload-class-select" class="select">
+                                        <option value="">Inconnue</option>
+                                    </select>
+                                </div>
+                                <p class="hint"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>Indiquez la classe réelle de l’image (ou nommez le fichier ex. apple-99.png), puis cliquez sur « Rechercher » pour obtenir les métriques. Elles supposent que la classe indiquée est correcte.</span></p>
+                            </div>
+                        </section>
+
+                        <!-- b) Descripteurs -->
+                        <section class="side-section" aria-labelledby="h-desc">
+                            <h2 class="side-title" id="h-desc">Descripteurs</h2>
+                            <fieldset class="field">
+                                <legend class="field-label">Vecteur</legend>
+                                <div class="option-cards" id="vector-cards">
+                                    <label class="option-card">
+                                        <input type="radio" name="vector" value="forme">
+                                        <span class="option-body">
+                                            <span class="option-title">Forme / contour</span>
+                                            <span class="option-sub">60 dims</span>
+                                        </span>
+                                        <svg class="icon option-check" aria-hidden="true"><use href="#i-check"/></svg>
+                                    </label>
+                                    <label class="option-card">
+                                        <input type="radio" name="vector" value="squelette">
+                                        <span class="option-body">
+                                            <span class="option-title">Squelette</span>
+                                            <span class="option-sub">31 dims</span>
+                                        </span>
+                                        <svg class="icon option-check" aria-hidden="true"><use href="#i-check"/></svg>
+                                    </label>
+                                    <label class="option-card">
+                                        <input type="radio" name="vector" value="concat" checked>
+                                        <span class="option-body">
+                                            <span class="option-title">Forme + squelette</span>
+                                            <span class="option-sub">91 dims</span>
+                                        </span>
+                                        <svg class="icon option-check" aria-hidden="true"><use href="#i-check"/></svg>
+                                    </label>
+                                </div>
+                            </fieldset>
+
+                            <fieldset class="field">
+                                <legend class="field-label">Distance</legend>
+                                <div class="seg seg-full seg-compact" role="radiogroup" aria-label="Mesure de distance" id="distance-seg">
+                                    <label class="seg-item">
+                                        <input type="radio" name="distance" value="euclidean">
+                                        <span>Euclidienne</span>
+                                    </label>
+                                    <label class="seg-item">
+                                        <input type="radio" name="distance" value="l1">
+                                        <span>Manhattan (L1)</span>
+                                    </label>
+                                    <label class="seg-item">
+                                        <input type="radio" name="distance" value="cosine" checked>
+                                        <span>Cosinus</span>
+                                    </label>
+                                </div>
+                            </fieldset>
+                        </section>
+
+                        <!-- c) Résultats -->
+                        <section class="side-section" aria-labelledby="h-results-set">
+                            <h2 class="side-title" id="h-results-set">Résultats</h2>
+                            <div class="field">
+                                <div class="slider-head">
+                                    <label class="field-label" for="k-slider">Nombre de résultats (k)</label>
+                                    <output class="bubble" id="k-value" for="k-slider">10</output>
+                                </div>
+                                <input type="range" id="k-slider" min="1" max="30" value="10" step="1">
+                                <div class="slider-scale" aria-hidden="true"><span>1</span><span id="k-max-label">30</span></div>
+                            </div>
+                        </section>
+
+                        <!-- d) Actions -->
+                        <div class="side-actions">
+                            <button class="btn btn-primary btn-block" id="search-btn" type="button" disabled aria-busy="false">
+                                <svg class="icon btn-icon" aria-hidden="true"><use href="#i-search"/></svg>
+                                <span class="spinner" aria-hidden="true" hidden></span>
+                                <span class="btn-text">Rechercher</span>
+                            </button>
+                            <button class="btn btn-ghost btn-block" id="reset-btn" type="button">
+                                <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>
+                                <span>Réinitialiser</span>
+                            </button>
+                        </div>
+                    </aside>
+
+                    <!-- Zone principale -->
+                    <section class="results-area" aria-label="Résultats de recherche">
+                        <!-- État vide initial -->
+                        <div class="empty-state" id="search-empty">
+                            <svg class="empty-illu" viewBox="0 0 220 160" aria-hidden="true" focusable="false">
+                                <rect x="14" y="30" width="120" height="96" rx="14" class="ill-card"/>
+                                <rect x="26" y="42" width="96" height="56" rx="8" class="ill-dark"/>
+                                <path d="M48 84c0-14 8-26 26-26s26 12 26 26c-8-4-12-2-26-2s-18-2-26 2z" class="ill-shape"/>
+                                <rect x="26" y="106" width="48" height="6" rx="3" class="ill-line"/>
+                                <rect x="26" y="116" width="30" height="5" rx="2.5" class="ill-line-soft"/>
+                                <circle cx="150" cy="86" r="34" class="ill-lens"/>
+                                <circle cx="150" cy="86" r="24" class="ill-lens-in"/>
+                                <path d="m175 111 24 24" class="ill-handle"/>
+                                <path d="M140 90c0-8 4-14 10-14s10 6 10 14c-4-2-6-1-10-1s-6-1-10 1z" class="ill-shape"/>
+                            </svg>
+                            <h2>Choisissez une image pour lancer une recherche</h2>
+                            <p class="muted">Sélectionnez une image de la base ou téléversez la vôtre, puis lancez la recherche. Les formes les plus proches apparaîtront ici.</p>
+                            <button class="btn btn-secondary" id="empty-pick-btn" type="button">
+                                <svg class="icon" aria-hidden="true"><use href="#i-image"/></svg><span>Choisir une image</span>
+                            </button>
+                        </div>
+
+                        <!-- Carte pipeline -->
+                        <article class="card query-card" id="query-card" hidden aria-live="polite">
+                            <header class="query-head">
+                                <div class="query-title">
+                                    <h2 class="card-title">Requête</h2>
+                                    <p class="file-name file-name-lg" id="qc-name"></p>
+                                </div>
+                                <div class="query-tags">
+                                    <span class="chip" id="qc-class" hidden></span>
+                                    <span class="badge" id="qc-source"></span>
+                                    <span class="badge badge-info" id="qc-inferred" hidden>classe fournie</span>
+                                </div>
+                            </header>
+                            <div class="pipeline" role="list" aria-label="Étapes de prétraitement">
+                                <figure class="pipe-step" role="listitem">
+                                    <div class="tile tile-dark pipe-tile"><img id="pipe-original" alt="Image originale"></div>
+                                    <figcaption>Image originale</figcaption>
+                                </figure>
+                                <span class="pipe-arrow" aria-hidden="true"><svg class="icon"><use href="#i-arrow-right"/></svg></span>
+                                <figure class="pipe-step" role="listitem">
+                                    <div class="tile tile-dark pipe-tile"><img id="pipe-mask" alt="Masque binaire"></div>
+                                    <figcaption>Masque binaire</figcaption>
+                                </figure>
+                                <span class="pipe-arrow" aria-hidden="true"><svg class="icon"><use href="#i-arrow-right"/></svg></span>
+                                <figure class="pipe-step" role="listitem">
+                                    <div class="tile tile-dark pipe-tile"><img id="pipe-contour" alt="Contour"></div>
+                                    <figcaption>Contour</figcaption>
+                                </figure>
+                                <span class="pipe-arrow" aria-hidden="true"><svg class="icon"><use href="#i-arrow-right"/></svg></span>
+                                <figure class="pipe-step" role="listitem">
+                                    <div class="tile tile-dark pipe-tile"><img id="pipe-skeleton" alt="Squelette"></div>
+                                    <figcaption>Squelette</figcaption>
+                                </figure>
+                            </div>
+                        </article>
+
+                        <!-- KPI -->
+                        <div class="kpi-strip" id="kpi-strip" hidden aria-label="Métriques de performance">
+                            <article class="kpi">
+                                <div class="kpi-ring-wrap">
+                                    <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+                                        <circle class="ring-bg" cx="32" cy="32" r="27"/>
+                                        <circle class="ring-fg" id="kpi-precision-ring" cx="32" cy="32" r="27"/>
+                                    </svg>
+                                </div>
+                                <div class="kpi-body">
+                                    <p class="kpi-label" id="kpi-precision-label">Précision@k</p>
+                                    <p class="kpi-value" id="kpi-precision-val">—</p>
+                                </div>
+                            </article>
+                            <article class="kpi">
+                                <div class="kpi-body kpi-body-full">
+                                    <p class="kpi-label">AP</p>
+                                    <p class="kpi-value" id="kpi-ap-val">—</p>
+                                    <div class="bar" aria-hidden="true"><span class="bar-fill" id="kpi-ap-bar"></span></div>
+                                </div>
+                            </article>
+                            <article class="kpi">
+                                <div class="kpi-body kpi-body-full">
+                                    <p class="kpi-label">Pertinents</p>
+                                    <p class="kpi-value" id="kpi-rel-val">—</p>
+                                    <div class="bar" aria-hidden="true"><span class="bar-fill bar-success" id="kpi-rel-bar"></span></div>
+                                </div>
+                            </article>
+                        </div>
+                        <div class="banner banner-info" id="metrics-banner" hidden role="status">
+                            <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+                            <span>Classe inconnue : métriques indisponibles</span>
+                        </div>
+
+                        <!-- Résultats -->
+                        <section class="results-section" id="results-section" hidden aria-labelledby="results-title">
+                            <div class="results-head">
+                                <div>
+                                    <h2 class="card-title" id="results-title">Images les plus proches</h2>
+                                    <p class="muted small" id="results-meta"></p>
+                                </div>
+                                <div class="results-actions">
+                                    <button class="btn btn-ghost btn-sm" id="download-csv" type="button" title="Télécharger les résultats au format CSV (compatible Excel)">
+                                        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Télécharger (CSV)</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="results-grid" id="results-grid" role="list" aria-live="polite" aria-label="Images trouvées"></div>
+                            <p class="muted" id="no-results" hidden>Aucun résultat.</p>
+                        </section>
+                    </section>
+                </div>
+            </section>
+
+            <!-- ================= ONGLET COMPARAISON ================= -->
+            <section class="tab-panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+                <div class="compare-layout">
+                    <div class="page-head">
+                        <h1 class="page-title">Comparaison des descripteurs</h1>
+                        <p class="muted">Évaluation de toutes les combinaisons de vecteurs et de distances.</p>
+                    </div>
+
+                    <!-- Chargement -->
+                    <div id="eval-loading" class="eval-loading" hidden aria-hidden="true">
+                        <div class="skeleton sk-card"></div>
+                        <div class="skeleton sk-card"></div>
+                        <div class="skeleton sk-card"></div>
+                        <div class="skeleton sk-block"></div>
+                    </div>
+
+                    <!-- Erreur / évaluation manquante -->
+                    <div class="empty-state" id="eval-empty" hidden role="status">
+                        <svg class="icon icon-xl empty-icon" aria-hidden="true"><use href="#i-server-off"/></svg>
+                        <h2>Évaluation indisponible</h2>
+                        <p class="muted" id="eval-error-msg"></p>
+                        <p class="hint hint-center"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span>Exécutez : <code>python evaluate_all.py</code></span></p>
+                        <button class="btn btn-secondary" id="eval-retry" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span>Réessayer</span>
+                        </button>
+                    </div>
+
+                    <div id="eval-content" hidden>
+                        <!-- Insights -->
+                        <div class="insights" id="insights">
+                            <article class="insight" id="insight-best">
+                                <span class="insight-icon"><svg class="icon" aria-hidden="true"><use href="#i-trophy"/></svg></span>
+                                <p class="insight-label">Meilleure configuration</p>
+                                <p class="insight-value" id="insight-best-value">—</p>
+                                <p class="insight-sub" id="insight-best-sub"></p>
+                            </article>
+                            <article class="insight" id="insight-vector">
+                                <span class="insight-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></span>
+                                <p class="insight-label">Meilleur vecteur seul</p>
+                                <p class="insight-value" id="insight-vector-value">—</p>
+                                <p class="insight-sub" id="insight-vector-sub"></p>
+                            </article>
+                            <article class="insight" id="insight-gain">
+                                <span class="insight-icon"><svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg></span>
+                                <p class="insight-label">Gain du squelette</p>
+                                <p class="insight-value" id="insight-gain-value">—</p>
+                                <p class="insight-sub" id="insight-gain-sub"></p>
+                            </article>
+                        </div>
+
+                        <!-- Tableau -->
+                        <section class="card" aria-labelledby="h-table">
+                            <h2 class="card-title" id="h-table">Évaluation globale</h2>
+                            <div class="table-wrap" id="eval-table-wrap" role="region" aria-label="Tableau des métriques d'évaluation" tabindex="0">
+                                <table class="eval-table" id="eval-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" aria-sort="none"><button class="th-btn" type="button" data-key="vector">Vecteur<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" aria-sort="none"><button class="th-btn" type="button" data-key="distance">Distance<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="mAP">mAP<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="P@5">P@5<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="P@10">P@10<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="R@10">R@10<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="R-prec">R-prec<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="top1">Top-1<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                            <th scope="col" class="num" aria-sort="none"><button class="th-btn" type="button" data-key="bullseye">Bullseye<svg class="icon sort-icon" aria-hidden="true"><use href="#i-sort"/></svg></button></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="eval-body"></tbody>
+                                </table>
+                            </div>
+                            <p class="protocol-note" id="protocol-note"></p>
+                            <details class="legend">
+                                <summary>
+                                    <span>Légende des métriques</span>
+                                    <svg class="icon chev" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+                                </summary>
+                                <dl class="legend-list">
+                                    <div><dt>P@k</dt><dd>Précision@k : part des k premiers résultats qui appartiennent à la classe de la requête.</dd></div>
+                                    <div><dt>R@k</dt><dd>Rappel@k : part des images pertinentes de la base retrouvées parmi les k premiers résultats.</dd></div>
+                                    <div><dt>R-prec</dt><dd>Précision calculée au rang R, où R est le nombre d'images pertinentes pour la requête.</dd></div>
+                                    <div><dt>AP / mAP</dt><dd>Précision moyenne d'une requête (AP), puis moyenne sur toutes les requêtes (mAP).</dd></div>
+                                    <div><dt>Top-1</dt><dd>Part des requêtes dont le premier résultat est pertinent.</dd></div>
+                                    <div><dt>Bullseye</dt><dd>Part des images pertinentes retrouvées parmi les 2R premiers résultats.</dd></div>
+                                </dl>
+                            </details>
+                        </section>
+
+                        <!-- Graphique 1 -->
+                        <section class="card" aria-labelledby="h-chart-map">
+                            <h2 class="card-title" id="h-chart-map">mAP par vecteur et distance</h2>
+                            <div class="chart-box"><canvas id="chart-map" role="img" aria-label="Graphique en barres : mAP par vecteur et par distance"></canvas></div>
+                        </section>
+
+                        <!-- Graphique 2 -->
+                        <section class="card" aria-labelledby="h-chart-ap">
+                            <div class="card-head-row">
+                                <h2 class="card-title" id="h-chart-ap">AP par classe</h2>
+                                <div class="seg seg-compact" role="radiogroup" aria-label="Distance pour l'AP par classe" id="ap-distance-seg"></div>
+                            </div>
+                            <div class="chart-box chart-box-tall"><canvas id="chart-ap" role="img" aria-label="Graphique en barres : AP par classe et par vecteur"></canvas></div>
+                        </section>
+
+                        <!-- Graphique 3 -->
+                        <section class="card" aria-labelledby="h-chart-weight">
+                            <h2 class="card-title" id="h-chart-weight">Effet de la pondération du squelette (α)</h2>
+                            <p class="muted small chart-caption">Distance euclidienne, vecteur concaténé [forme, α × squelette]. α = 0 correspond à la forme seule, α = 1 à la concaténation simple.</p>
+                            <div class="chart-box"><canvas id="chart-weight" role="img" aria-label="Graphique en courbes : mAP et P@10 selon α"></canvas></div>
+                        </section>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= ONGLET BASE D'IMAGES ================= -->
+            <section class="tab-panel" id="panel-base" role="tabpanel" aria-labelledby="tab-base" hidden>
+                <div class="base-layout">
+                    <div class="page-head page-head-row">
+                        <div>
+                            <h1 class="page-title">Base d'images</h1>
+                            <p class="muted">Cliquez sur une image pour lancer une recherche.</p>
+                        </div>
+                        <div class="stats">
+                            <div class="stat"><span class="stat-value" id="stat-images">—</span><span class="stat-label">images</span></div>
+                            <div class="stat"><span class="stat-value" id="stat-classes">—</span><span class="stat-label">classes</span></div>
+                        </div>
+                    </div>
+
+                    <div class="base-toolbar" id="base-toolbar">
+                        <div class="search-input">
+                            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                            <input type="search" id="base-search" placeholder="Rechercher un nom de fichier…" aria-label="Rechercher une image par nom de fichier" autocomplete="off">
+                        </div>
+                        <div class="chips-row" id="base-chips" role="group" aria-label="Filtrer par classe"></div>
+                    </div>
+
+                    <div id="base-loading" class="base-loading" hidden aria-hidden="true">
+                        <div class="skeleton sk-line"></div>
+                        <div class="skeleton-grid" id="base-skeleton-grid"></div>
+                    </div>
+                    <div id="base-sections" class="base-sections" aria-live="polite"></div>
+                    <div class="empty-state" id="base-empty" hidden>
+                        <svg class="icon icon-xl empty-icon" aria-hidden="true"><use href="#i-image"/></svg>
+                        <h2 id="base-empty-title">Aucune image trouvée</h2>
+                        <p class="muted" id="base-empty-sub">Modifiez la recherche ou le filtre de classe.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <p>Projet universitaire · CBIR par descripteurs de forme et de squelette</p>
+        </footer>
+    </div>
+
+    <!-- ================= MODALE : SÉLECTEUR D'IMAGE ================= -->
+    <div class="modal-backdrop" id="picker-modal" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+            <header class="modal-head">
+                <h2 id="picker-title">Choisir une image</h2>
+                <button class="icon-btn" id="picker-close" type="button" aria-label="Fermer le sélecteur">
+                    <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+                </button>
+            </header>
+            <div class="modal-tools">
+                <div class="search-input">
+                    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                    <input type="search" id="picker-search" placeholder="Filtrer par nom de fichier…" aria-label="Filtrer les images par nom de fichier" autocomplete="off">
+                </div>
+                <div class="chips-row" id="picker-chips" role="group" aria-label="Filtrer par classe"></div>
+            </div>
+            <div class="modal-body">
+                <div class="picker-grid" id="picker-grid" role="listbox" aria-label="Images de la base" tabindex="-1"></div>
+                <div class="empty-state empty-sm" id="picker-empty" hidden>
+                    <svg class="icon icon-lg empty-icon" aria-hidden="true"><use href="#i-search"/></svg>
+                    <p class="muted">Aucune image ne correspond à votre recherche.</p>
+                </div>
+            </div>
+            <footer class="modal-foot">
+                <p class="muted small" id="picker-count" aria-live="polite"></p>
+                <p class="muted small kbd-hint">Flèches : naviguer · Entrée : choisir · Échap : fermer</p>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ================= LIGHTBOX ================= -->
+    <div class="modal-backdrop lightbox-backdrop" id="lightbox" hidden>
+        <div class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-name">
+            <button class="icon-btn lb-close" id="lb-close" type="button" aria-label="Fermer l'aperçu">
+                <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+            </button>
+            <button class="icon-btn lb-nav lb-prev" id="lb-prev" type="button" aria-label="Résultat précédent">
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>
+            </button>
+            <figure class="lb-figure">
+                <div class="tile tile-dark lb-tile"><img id="lb-img" alt=""></div>
+                <figcaption class="lb-caption">
+                    <p class="file-name file-name-lg" id="lb-name"></p>
+                    <div class="lb-meta">
+                        <span class="chip" id="lb-class"></span>
+                        <span class="badge" id="lb-rank"></span>
+                        <span class="badge" id="lb-dist"></span>
+                        <span class="badge" id="lb-rel" hidden></span>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="lb-use" type="button">
+                        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Utiliser comme requête</span>
+                    </button>
+                </figcaption>
+            </figure>
+            <button class="icon-btn lb-nav lb-next" id="lb-next" type="button" aria-label="Résultat suivant">
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= TOASTS ================= -->
+    <div class="toast-container" id="toast-container" role="region" aria-live="polite" aria-label="Notifications"></div>
+</body>
+</html>
