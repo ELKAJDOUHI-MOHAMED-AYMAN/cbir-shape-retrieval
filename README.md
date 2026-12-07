@@ -153,7 +153,7 @@ cbir/
 1. Clone the repository and move into the project folder:
 
    ```bash
-   git clone <your-repository-url>
+   git clone https://github.com/ELKAJDOUHI-MOHAMED-AYMAN/cbir-shape-retrieval
    cd cbir
    ```
 
